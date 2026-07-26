@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L1dk · binary security & systems</title>
+<meta name="description" content="L1dk 的技术博客：二进制安全、逆向工程与底层开发手记。">
+<style>
+  /* ---------- 变量 ---------- */
+  :root {
+    --bg:        #0a0e14;
+    --bg-2:      #0d1420;
+    --bg-3:      #111a28;
+    --fg:        #c8d3e0;
+    --dim:       #5c6b7a;
+    --accent:    #39ff9e;
+    --accent-2:  #4d9fff;
+    --line:      rgba(120,150,180,.14);
+    --mono:      "SFMono-Regular", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+    --serif:     "Iowan Old Style", "Palatino Linotype", "Times New Roman", Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--mono);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+
+  /* ============================================================
+     页首（全屏）
+     ============================================================ */
+  .bh-root {
+    position: relative;
+    background:
+      radial-gradient(1200px 500px at 80% -10%, rgba(77,159,255,.08), transparent 60%),
+      radial-gradient(900px 400px at 10% 0%, rgba(57,255,158,.06), transparent 55%),
+      var(--bg);
+    overflow: hidden;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #bh-matrix {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    opacity: .22;
+    pointer-events: none;
+  }
+  .bh-scanlines {
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(
+      to bottom, transparent 0 3px, rgba(0,0,0,.20) 3px 4px);
+    mix-blend-mode: multiply;
+    pointer-events: none;
+  }
+
+  /* 导航条 */
+  .bh-nav {
+    position: relative; z-index: 3;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px;
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(2px);
+  }
+  .bh-brand {
+    display: flex; align-items: baseline; gap: 10px;
+    font-weight: 700; letter-spacing: .5px;
+    text-decoration: none; color: var(--fg);
+  }
+  .bh-brand .prompt { color: var(--accent); }
+  .bh-brand .cursor {
+    display: inline-block; width: 9px; height: 1.05em;
+    background: var(--accent); margin-left: 2px;
+    transform: translateY(2px);
+    animation: bh-blink 1.1s steps(1) infinite;
+  }
+  @keyframes bh-blink { 50% { opacity: 0; } }
+
+  .bh-menu { display: flex; align-items: center; gap: 26px; }
+  .bh-menu a {
+    position: relative;
+    color: var(--dim); text-decoration: none;
+    font-size: 14px; letter-spacing: .4px;
+    transition: color .2s ease;
+  }
+  .bh-menu a::before { content: "/ "; color: var(--line); }
+  .bh-menu a:hover { color: var(--accent); }
+  .bh-menu a::after {
+    content: ""; position: absolute; left: 0; bottom: -6px;
+    width: 0; height: 1px; background: var(--accent);
+    transition: width .25s ease;
+  }
+  .bh-menu a:hover::after { width: 100%; }
+
+  .bh-social { display: flex; align-items: center; gap: 14px; }
+  .bh-social a {
+    color: var(--dim); display: inline-flex;
+    transition: color .2s ease, transform .2s ease;
+  }
+  .bh-social a:hover { color: var(--accent-2); transform: translateY(-2px); }
+  .bh-social svg { width: 18px; height: 18px; fill: currentColor; }
+
+  /* 主视觉 */
+  .bh-hero {
+    position: relative; z-index: 2;
+    flex: 1;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 40px 28px;
+    text-align: center;
+  }
+  .bh-search {
+    display: flex; align-items: center; gap: 12px;
+    width: 100%; max-width: 640px;
+    background: var(--bg-2);
+    border: 1px solid var(--line); border-radius: 14px;
+    padding: 20px 24px;
+    transition: border-color .2s ease, box-shadow .2s ease;
+  }
+  .bh-search:focus-within {
+    border-color: var(--accent);
+    box-shadow:
+      0 0 0 3px rgba(57,255,158,.14),
+      0 0 18px rgba(57,255,158,.35),
+      0 0 46px rgba(57,255,158,.22),
+      inset 0 0 22px rgba(57,255,158,.10);
+    animation: bh-glow 1.8s ease-in-out infinite;
+  }
+  @keyframes bh-glow {
+    0%, 100% {
+      box-shadow:
+        0 0 0 3px rgba(57,255,158,.14),
+        0 0 18px rgba(57,255,158,.35),
+        0 0 46px rgba(57,255,158,.22),
+        inset 0 0 22px rgba(57,255,158,.10);
+    }
+    50% {
+      box-shadow:
+        0 0 0 3px rgba(57,255,158,.20),
+        0 0 26px rgba(57,255,158,.55),
+        0 0 70px rgba(57,255,158,.35),
+        inset 0 0 30px rgba(57,255,158,.16);
+    }
+  }
+  .bh-search:focus-within .sym { text-shadow: 0 0 10px var(--accent); }
+  .bh-search .sym { color: var(--accent); font-weight: 700; font-size: 18px; }
+  .bh-search input {
+    flex: 1; background: transparent; border: 0; outline: 0;
+    color: var(--fg); font-family: var(--mono); font-size: 16px;
+  }
+  .bh-search input::placeholder { color: var(--dim); }
+  .bh-search kbd {
+    font-family: var(--mono); font-size: 11px; color: var(--dim);
+    border: 1px solid var(--line); border-radius: 5px;
+    padding: 2px 7px;
+  }
+
+  /* 向下滚动提示 */
+  .bh-scroll {
+    position: absolute; z-index: 2; bottom: 26px; left: 50%;
+    transform: translateX(-50%);
+    color: var(--dim); font-size: 12px; letter-spacing: 1px;
+    text-decoration: none; text-align: center;
+    animation: bh-float 2s ease-in-out infinite;
+  }
+  .bh-scroll span { display: block; font-size: 18px; margin-top: 4px; }
+  @keyframes bh-float { 0%,100%{transform:translate(-50%,0)} 50%{transform:translate(-50%,6px)} }
+
+  /* ============================================================
+     文章列表区
+     ============================================================ */
+  .posts {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 90px 28px 120px;
+  }
+  .posts-head {
+    display: flex; align-items: baseline; gap: 14px;
+    margin-bottom: 46px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 18px;
+  }
+  .posts-head h2 {
+    font-family: var(--serif);
+    font-size: 28px; font-weight: 700; margin: 0;
+    color: #eef4fb; letter-spacing: -.3px;
+  }
+  .posts-head .cmd { color: var(--accent); font-size: 14px; }
+  .posts-head .count { margin-left: auto; color: var(--dim); font-size: 13px; }
+
+  .post {
+    display: block;
+    text-decoration: none;
+    padding: 24px 26px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: linear-gradient(180deg, var(--bg-2), var(--bg));
+    margin-bottom: 20px;
+    transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
+  }
+  .post:hover {
+    border-color: rgba(57,255,158,.4);
+    transform: translateY(-3px);
+    box-shadow: 0 10px 30px -12px rgba(57,255,158,.25);
+  }
+  .post-meta {
+    display: flex; align-items: center; gap: 12px;
+    font-size: 12px; color: var(--dim);
+    margin-bottom: 12px;
+  }
+  .post-meta time { color: var(--accent-2); }
+  .post-meta .tag {
+    border: 1px solid var(--line); border-radius: 5px;
+    padding: 2px 8px; color: var(--accent);
+  }
+  .post h3 {
+    font-family: var(--serif);
+    font-size: 20px; font-weight: 700; margin: 0 0 10px;
+    color: #eef4fb; line-height: 1.4;
+  }
+  .post p {
+    margin: 0; font-size: 14px; line-height: 1.7; color: var(--dim);
+  }
+  .post .more {
+    display: inline-block; margin-top: 14px;
+    font-size: 13px; color: var(--accent);
+  }
+  .post .more::before { content: "$ cat "; color: var(--dim); }
+
+  /* 页脚 */
+  .site-foot {
+    border-top: 1px solid var(--line);
+    padding: 30px 28px;
+    text-align: center;
+    color: var(--dim); font-size: 12.5px;
+  }
+  .site-foot b { color: var(--accent-2); }
+
+  /* 响应式 */
+  @media (max-width: 720px) {
+    .bh-menu { display: none; }
+    .bh-nav  { padding: 14px 18px; }
+    .posts   { padding: 60px 18px 80px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============================ 页首 ============================ -->
+<header class="bh-root">
+  <canvas id="bh-matrix"></canvas>
+  <div class="bh-scanlines"></div>
+
+  <nav class="bh-nav">
+    <a class="bh-brand" href="/">
+      <span class="prompt">root@</span><span class="name">L1dk</span><span class="cursor"></span>
+    </a>
+
+    <div class="bh-menu">
+      <a href="#posts">home</a>
+      <a href="/writeups/">writeups</a>
+      <a href="/blog/">blog</a>
+      <a href="/notes/">notes</a>
+      <a href="/about/">about</a>
+    </div>
+
+    <div class="bh-social">
+      <a href="https://github.com/Lidk1" title="GitHub" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.2.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.7.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0C17 4.6 18 4.9 18 4.9c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z"/></svg>
+      </a>
+      <a href="https://x.com/yourname" title="X / Twitter" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24"><path d="M18.9 1.2h3.7l-8 9.2 9.4 12.4h-7.4l-5.8-7.6-6.6 7.6H.5l8.6-9.8L.1 1.2h7.6l5.2 6.9 6-6.9zm-1.3 19.4h2L6.5 3.3H4.4l13.2 17.3z"/></svg>
+      </a>
+      <a href="mailto:you@example.com" title="Email">
+        <svg viewBox="0 0 24 24"><path d="M2 4h20a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm10 8.7L3.4 6.5H2.9v.7l9.1 6.6 9.1-6.6v-.7h-.5L12 12.7z"/></svg>
+      </a>
+      <a href="/rss.xml" title="RSS">
+        <svg viewBox="0 0 24 24"><path d="M4 11a9 9 0 0 1 9 9h-2.5A6.5 6.5 0 0 0 4 13.5V11zm0-5a14 14 0 0 1 14 14h-2.5A11.5 11.5 0 0 0 4 8.5V6zm2 11.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg>
+      </a>
+    </div>
+  </nav>
+
+  <div class="bh-hero">
+    <form class="bh-search" onsubmit="return false;" role="search">
+      <span class="sym">$</span>
+      <input type="search" name="q" placeholder="grep 文章标题 / 标签 / 关键词 ..." aria-label="搜索文章">
+      <kbd>Ctrl K</kbd>
+    </form>
+  </div>
+
+  <a class="bh-scroll" href="#posts">SCROLL<span>&#8595;</span></a>
+</header>
+
+<!-- ============================ 文章列表 ============================ -->
+<main class="posts" id="posts">
+  <div class="posts-head">
+    <span class="cmd">$ ls -la</span>
+    <h2>Recent Posts</h2>
+    <span class="count"># 3 entries</span>
+  </div>
+
+  <!-- 复制下面一个 <a class="post"> 块即可新增文章 -->
+  <a class="post" href="#">
+    <div class="post-meta">
+      <time datetime="2026-07-20">2026-07-20</time>
+      <span class="tag">pwn</span>
+      <span class="tag">heap</span>
+    </div>
+    <h3>从 tcache poisoning 到任意地址写：一次堆利用复盘</h3>
+    <p>以 glibc 2.31 为例，梳理 tcache 结构、double free 检测绕过，以及如何把 chunk 指针劫持到目标地址实现任意写。</p>
+    <span class="more">writeup-01.md</span>
+  </a>
+
+  <a class="post" href="#">
+    <div class="post-meta">
+      <time datetime="2026-07-08">2026-07-08</time>
+      <span class="tag">re</span>
+      <span class="tag">ida</span>
+    </div>
+    <h3>逆向手记：还原一个被 O-LLVM 混淆的控制流</h3>
+    <p>面对虚假控制流与指令替换，如何借助 IDA + 符号执行逐步去混淆，恢复出可读的原始逻辑。</p>
+    <span class="more">writeup-02.md</span>
+  </a>
+
+  <a class="post" href="#">
+    <div class="post-meta">
+      <time datetime="2026-06-29">2026-06-29</time>
+      <span class="tag">kernel</span>
+      <span class="tag">dev</span>
+    </div>
+    <h3>写给自己的 Linux 内核模块入门</h3>
+    <p>从一个最小 hello 模块出发，理解字符设备注册、ioctl 交互，以及用户态与内核态的数据拷贝边界。</p>
+    <span class="more">notes-kernel-01.md</span>
+  </a>
+
+</main>
+
+<footer class="site-foot">
+  &copy; <span id="year"></span> <b>L1dk</b> · built with plain HTML · hosted on GitHub Pages
+</footer>
+
+<!-- ============================ 脚本 ============================ -->
+<script>
+(function () {
+  /* 矩阵雨 */
+  var canvas = document.getElementById("bh-matrix");
+  if (canvas) {
+    var ctx = canvas.getContext("2d");
+    var host = canvas.parentElement;
+    var cols, drops, fontSize = 14;
+    var glyphs = "01x0Xa5f7e9dc3b8ABCDEF{}[]<>+=/*&^%$#@".split("");
+
+    function resize() {
+      canvas.width  = host.clientWidth;
+      canvas.height = host.clientHeight;
+      cols = Math.floor(canvas.width / fontSize);
+      drops = new Array(cols).fill(0).map(function () {
+        return Math.floor(Math.random() * -50);
+      });
+    }
+    function draw() {
+      ctx.fillStyle = "rgba(10,14,20,.08)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.font = fontSize + "px monospace";
+      for (var i = 0; i < cols; i++) {
+        var ch = glyphs[Math.floor(Math.random() * glyphs.length)];
+        var x = i * fontSize, y = drops[i] * fontSize;
+        ctx.fillStyle = Math.random() > 0.975 ? "#d8ffe8" : "#39ff9e";
+        ctx.fillText(ch, x, y);
+        if (y > canvas.height && Math.random() > 0.975) drops[i] = 0;
+        drops[i]++;
+      }
+    }
+    resize();
+    window.addEventListener("resize", resize);
+    var timer = setInterval(draw, 55);
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      clearInterval(timer);
+      canvas.style.display = "none";
+    }
+  }
+
+  /* Ctrl/Cmd + K 聚焦搜索 */
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      var input = document.querySelector(".bh-search input");
+      if (input) input.focus();
+    }
+  });
+
+  /* 页脚年份 */
+  var y = document.getElementById("year");
+  if (y) y.textContent = new Date().getFullYear();
+})();
+</script>
+</body>
+</html>
